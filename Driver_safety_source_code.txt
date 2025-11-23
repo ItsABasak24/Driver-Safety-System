@@ -1,0 +1,97 @@
+#include <SoftwareSerial.h>
+
+#define SWITCH_PIN 2
+#define LED_PIN 9
+#define BUZZER_PIN 6
+#define MQ3_PIN A1
+
+
+SoftwareSerial gsmSerial(7, 8); 
+const char PHONE_NUMBER[] = "+911234567890"; // <-- REPLACE with target number
+
+void setup() {
+  pinMode(SWITCH_PIN, INPUT_PULLUP);
+  pinMode(LED_PIN, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+
+  Serial.begin(9600);        
+  gsmSerial.begin(9600);     
+  Serial.println("System Ready...");
+  delay(1000);
+
+
+  sendAT("AT");
+  sendAT("AT+CMGF=1");       
+  delay(500);
+}
+
+void loop() {
+  int switchState = digitalRead(SWITCH_PIN);
+  int alcoholValue = analogRead(MQ3_PIN);
+
+  Serial.print("Alcohol Level: ");
+  Serial.println(alcoholValue);
+
+  if (switchState == LOW) {
+    digitalWrite(LED_PIN, HIGH);
+    Serial.println("🚗 Engine Started!");
+
+    if (alcoholValue > 600) {
+      digitalWrite(LED_PIN, LOW);
+      digitalWrite(BUZZER_PIN, HIGH);
+      Serial.println("⚠ ALCOHOL DETECTED! ENGINE LOCKED! ⚠");
+
+
+      char msg[120];
+      snprintf(msg, sizeof(msg), "ALERT: Alcohol detected (value=%d). Engine locked.", alcoholValue);
+      sendSMS(PHONE_NUMBER, msg);
+
+
+      delay(15000); 
+    } else {
+      digitalWrite(BUZZER_PIN, LOW);
+    }
+  } else {
+    digitalWrite(LED_PIN, LOW);
+    digitalWrite(BUZZER_PIN, LOW);
+    Serial.println("🚗 Engine OFF");
+  }
+
+  delay(500);
+}
+
+
+void sendAT(const char *cmd) {
+  gsmSerial.println(cmd);
+  Serial.print(">> ");
+  Serial.println(cmd);
+  delay(500);
+  // read any immediate response (non-blocking)
+  while (gsmSerial.available()) {
+    Serial.write(gsmSerial.read());
+  }
+}
+
+
+void sendSMS(const char *number, const char *text) {
+  Serial.print("Sending SMS to ");
+  Serial.println(number);
+
+  gsmSerial.print("AT+CMGS=\"");
+  gsmSerial.print(number);
+  gsmSerial.println("\"");
+  delay(200);
+
+  gsmSerial.print(text);
+  delay(200);
+  gsmSerial.write(26); // ASCII code of CTRL+Z to send the SMS
+  Serial.println("\nSMS send command issued.");
+  
+
+  unsigned long start = millis();
+  while (millis() - start < 5000) {
+    if (gsmSerial.available()) {
+      Serial.write(gsmSerial.read());
+    }
+  }
+}
